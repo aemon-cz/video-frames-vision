@@ -1,0 +1,19 @@
+{
+  "name": "video-frames-vision",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Take still frames of a video with the Video Frame Extractor Actor on Apify and get one description per frame, with its time in the video, from a vision model (Claude by default)",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env frames-to-vision.mjs --config frames.config.json --out out",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "apify-client": "^2.26.2"
+  },
+  "license": "MIT"
+}

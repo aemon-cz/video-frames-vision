@@ -1,0 +1,8 @@
+{
+  "_video": "Sintel trailer © Blender Foundation | durian.blender.org, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+  "urls": ["https://media.w3.org/2010/05/sintel/trailer.mp4"],
+  "mode": "count",
+  "framesPerVideo": 10,
+  "format": "jpg",
+  "maxCostUsd": 0.1
+}
