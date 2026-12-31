@@ -1,0 +1,18 @@
+Apify run GhlFbTt54UKvcseZA: SUCCEEDED. Frames: 10. Links that gave no frames: 0.
+Status message: Done: 1 video, 10 frames, 0 failed.
+Model: claude-sonnet-5-6 (Anthropic). Sending 10 frame(s), 3 at a time.
+
+trailer (direct, 52.2 s)  https://media.w3.org/2010/05/sintel/trailer.mp4
+  00:02.6  A dim, hazy view shows a snow-covered mountain ridge with a steep rocky face, where dark rock shows through the snow. No people or animals are clearly visible, and the gray mist or blowing snow gives the scene a cold, desolate look.
+  00:07.8  An animated character with windblown dark hair, a cloth mask over the lower face and heavy brown clothing stands in a hazy, snow-covered mountain landscape under a gray sky. The figure holds a long staff-like object against the chest and gazes off toward the right.
+  00:13.1  In a dimly lit interior with dark patterned hangings behind him, an animated elderly man with a bushy gray beard, a studded headband, a metal piercing through his nose and a reddish-brown garment is shown with his mouth open, as if speaking. A pointed, stick-like object with metal bands juts into view at the lower left.
+  00:18.3  A very dark, narrow alley in an old town is seen from above, lined with weathered buildings with tiled roofs and wooden doors, with debris scattered on the ground. A lone pale figure is moving along the alley, away from the camera.
+  00:23.5  A computer-animated young woman with short red hair and a pale top is in the foreground, glancing downward, high above a dense town of old wooden buildings lit in warm orange light. Around and below her are rubble, broken planks and pale chunks of debris, suggesting destruction or collapse.
+  00:28.7  A computer-animated scene shows a red-haired character in a white top, seen from behind at the left, reaching one arm out beside a large, long wing that stretches across the foreground. A small winged creature flies in the distance against a hazy orange-brown sky with mountain-like shapes and clouds.
+  00:33.9  In an orange, cloudy sky, a small horned, winged dragon-like creature with an open mouth is carried in the grasp of a larger dark winged creature. In the left foreground, a hand in a fingerless glove reaches toward them.
+  00:39.2  A lone figure climbs the slope of a large sand dune in a vast desert, leaving a trail of footprints behind, with more rolling dunes stretching into the distance under a hazy, cloud-streaked sky.
+  00:44.4  A title card on a plain black background shows the word "SINTEL" in white, spaced capital letters, underlined by a thin brush-like stroke. Above it is a white circular emblem containing a stylized tree with a broad canopy and curling roots.
+  00:49.6  The frame shows a black title card with centered white and gray credit text for "Sintel," the Blender Foundation's Durian Open Movie Project. It lists Halina Reijn and Thom Hoffman, supporting organizations, production and Creative Commons license details, and the web address durian.blender.org.
+
+Descriptions: 10 of 10. Model tokens: 5130 in, 870 out.
+Written to out/descriptions.json and out/descriptions.md
