@@ -1,0 +1,15 @@
+Apify run SampleRun0000001: SUCCEEDED. Frames: 6. Links that gave no frames: 1.
+Status message: Done: 1 video, 6 frames, 1 failed.
+Model: stand-in model. Sending 6 frame(s), 3 at a time.
+
+trailer (direct, 52.2 s)  https://media.w3.org/2010/05/sintel/trailer.mp4
+  00:14.8  Placeholder: the model's description of this frame goes here.
+  00:20.5  Placeholder: the model's description of this frame goes here.
+  00:26.2  Placeholder: the model's description of this frame goes here.
+  00:31.8  Placeholder: the model's description of this frame goes here.
+  00:37.5  Placeholder: the model's description of this frame goes here.
+  00:43.2  Placeholder: the model's description of this frame goes here.
+
+No frames from https://www.youtube.com/watch?v=jNQXAC9IVRw: UNSUPPORTED_URL: YouTube links are not supported in this version. Use TikTok, Instagram, X, Facebook or direct video file links.
+Descriptions: 6 of 6.
+Written to out/descriptions.json and out/descriptions.md
