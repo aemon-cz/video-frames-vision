@@ -331,19 +331,53 @@ export function toMarkdown(summary) {
     return lines.join('\n');
 }
 
+export const MAY_HAVE_STARTED = 'A run may have started all the same. Look under Runs in Apify Console before you run this again, '
+    + 'because a second run is paid again.';
+
+const startedNote = (id) => `The run ${id} was started and may be charged. Its frames are in that run's storage, one row with a link each in its dataset. Run: ${runLink(id)}`;
+
+/**
+ * Starts the paid run. `starter` must be an Apify client made with `maxRetries: 0`: apify-client otherwise repeats the start
+ * after a lost answer, and each repeat is another paid run. Only a 429 is tried again (3 times), because it means nothing was
+ * started. An error gets `mayHaveStarted` unless Apify clearly refused the start.
+ */
+async function startRun(starter, input, options) {
+    for (let retry = 1; ; retry++) {
+        let run;
+        try {
+            run = await starter.actor(ACTOR_ID).start(input, options);
+        } catch (e) {
+            if (e?.statusCode === 429 && retry <= 3) {
+                await new Promise((resolve) => { setTimeout(resolve, retry * 2000); });
+                continue;
+            }
+            const refused = e?.statusCode >= 400 && e.statusCode < 500 && e.statusCode !== 408;
+            throw Object.assign(new Error(e?.message ?? String(e)), { mayHaveStarted: !refused });
+        }
+        if (typeof run?.id !== 'string' || !run.id) throw Object.assign(new Error('Apify did not return a run'), { mayHaveStarted: true });
+        return run;
+    }
+}
+
 /**
  * Runs the Actor, reads its rows, describes the frames and writes the files. Returns { exitCode, summary };
  * never throws for an expected failure. `out` and `err` take one line each.
  */
-export async function runPipeline({ apify, vision, input, runOptions, prompt, outDir, out = console.log, err = console.error, hide = String }) {
+export async function runPipeline({ apify, starter, vision, input, runOptions, prompt, outDir, out = console.log, err = console.error, hide = String }) {
     const say = (text) => out(hide(text));
     const warn = (text) => err(hide(text));
 
     let run;
+    let startedId = null;
     try {
-        run = await apify.actor(ACTOR_ID).call(input, runOptions);
+        const { log, ...startOptions } = runOptions; // `log` belongs to call(); waiting this way streams no log
+        const { id } = await startRun(starter, input, startOptions);
+        startedId = id;
+        run = await apify.run(id).waitForFinish();
     } catch (e) {
         warn(`The Apify run could not be started or followed: ${oneLine(e?.message ?? e)}`);
+        if (e?.mayHaveStarted) warn(MAY_HAVE_STARTED);
+        if (startedId) warn(startedNote(startedId));
         return { exitCode: 1, summary: null };
     }
 
@@ -353,7 +387,7 @@ export async function runPipeline({ apify, vision, input, runOptions, prompt, ou
             rows = await readAllItems(apify, run.defaultDatasetId);
         } catch (e) {
             warn(`Run ${run.id} ended with status ${run.status}, but its dataset ${run.defaultDatasetId} could not be read: ${oneLine(e?.message ?? e)}`);
-            warn(`The frames stay in that run's storage in your Apify account. Run: ${runLink(run.id)}`);
+            warn(startedNote(run.id));
             return { exitCode: 1, summary: null };
         }
     }
@@ -405,9 +439,9 @@ export async function runPipeline({ apify, vision, input, runOptions, prompt, ou
 }
 
 /** The real Apify client. Imported here, not at the top, so the tests run without the package. */
-export async function createApifyClient({ token }) {
+export async function createApifyClient(options) {
     const { ApifyClient } = await import('apify-client');
-    return new ApifyClient({ token });
+    return new ApifyClient(options);
 }
 
 /** The vision model from VISION_MODULE. */
@@ -462,8 +496,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, deps
         return 1;
     }
 
-    const apify = await (deps.createApifyClient ?? createApifyClient)({ token: env.APIFY_TOKEN });
-    const { exitCode } = await runPipeline({ apify, vision, ...config, outDir: opts.out, out, err, hide });
+    const create = deps.createApifyClient ?? createApifyClient;
+    const apify = await create({ token: env.APIFY_TOKEN });
+    const starter = await create({ token: env.APIFY_TOKEN, maxRetries: 0 }); // for the paid start only
+    const { exitCode } = await runPipeline({ apify, starter, vision, ...config, outDir: opts.out, out, err, hide });
     return exitCode;
 }
 
