@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,11 +19,11 @@ import {
 } from '../frames-to-vision.mjs';
 
 // ---------- stand-ins for the two services ----------
-// fakeApify()   the parts of apify-client the script uses: actor(id).call(input, options) and dataset(id).listItems({ offset, limit })
+// fakeApify()   the parts of apify-client the script uses: actor(id).start(input, options), run(id).waitForFinish() and dataset(id).listItems({ offset, limit })
 // fakeVision()  a model with the interface of vision/anthropic.mjs: label, preflight(), describe({ imageUrl, text })
 // Both record what the script sent, so a test can check it.
 
-function fakeApify({ run = {}, rows = [], callError = null, listError = null } = {}) {
+function fakeApify({ run = {}, rows = [], callError = null, waitError = null, listError = null } = {}) {
     const calls = { call: [], listItems: [] };
     const theRun = {
         id: 'SampleRun0000001',
@@ -36,9 +37,18 @@ function fakeApify({ run = {}, rows = [], callError = null, listError = null } =
         calls,
         actor(id) {
             return {
-                async call(input, options) {
+                async start(input, options) {
                     calls.call.push({ id, input, options });
                     if (callError) throw callError;
+                    return { ...theRun, status: 'READY' };
+                },
+            };
+        },
+        run(id) {
+            assert.equal(id, theRun.id);
+            return {
+                async waitForFinish() {
+                    if (waitError) throw waitError;
                     return theRun;
                 },
             };
@@ -229,8 +239,8 @@ test('a run end to end: the input and spending limit go to the Actor, each frame
     assert.equal(call.id, ACTOR_ID);
     assert.equal(ACTOR_ID, 'aemon/video-frame-extractor');
     assert.deepEqual(call.input, loadConfig(CONFIG).input);
-    assert.deepEqual(call.options, { maxTotalChargeUsd: CONFIG.maxCostUsd, log: null });
-    assert.deepEqual(r.made.apify, [{ token: APIFY_TOKEN }]);
+    assert.deepEqual(call.options, { maxTotalChargeUsd: CONFIG.maxCostUsd }); // start() takes no `log`
+    assert.deepEqual(r.made.apify, [{ token: APIFY_TOKEN }, { token: APIFY_TOKEN, maxRetries: 0 }]);
     assert.deepEqual(r.apify.calls.listItems, [{ id: FIXTURE.run.defaultDatasetId, offset: 0, limit: 1000 }]);
 
     assert.equal(r.vision.stats.preflights, 1);
@@ -302,18 +312,88 @@ test('a failed Actor run: the frames it delivered are still described and writte
 });
 
 test('the Actor cannot be started, or its dataset cannot be read: exit 1, nothing goes to the model, the token is hidden', async () => {
-    const started = await runMain({ apify: fakeApify({ callError: new Error(`Unauthorized for token ${APIFY_TOKEN}`) }) });
+    const started = await runMain({ apify: fakeApify({ callError: Object.assign(new Error(`Unauthorized for token ${APIFY_TOKEN}`), { statusCode: 401 }) }) });
     assert.equal(started.code, 1);
     assert.match(started.stderr, /could not be started or followed: Unauthorized for token \*\*\*/);
     assert.equal(describeCalls(started.vision).length, 0);
     assert.equal(started.json, null);
 
+    assert.doesNotMatch(started.all, /may have started/);
     const read = await runMain({ apify: fakeApify({ run: { status: 'SUCCEEDED' }, listError: new Error('dataset gone') }) });
     assert.equal(read.code, 1);
     assert.match(read.stderr, /could not be read: dataset gone/);
-    assert.match(read.stderr, /stay in that run's storage/);
+    assert.match(read.stderr, /frames are in that run's storage, one row with a link each in its dataset/);
     assert.equal(describeCalls(read.vision).length, 0);
     for (const r of [started, read]) assert.ok(!r.all.includes(APIFY_TOKEN));
+});
+
+/** Runs main() with the real apify-client against a local server; `answer(n, req, res)` handles the n-th start request. */
+async function runAgainstServer(answer) {
+    let starts = 0;
+    const server = createServer((req, res) => {
+        req.resume();
+        req.on('end', () => {
+            if (req.method === 'POST' && req.url.includes('/runs')) {
+                starts += 1;
+                return answer(starts, req, res);
+            }
+            res.writeHead(404, { 'content-type': 'application/json' });
+            return res.end(JSON.stringify({ error: { type: 'record-not-found', message: 'not in the stand-in' } }));
+        });
+    });
+    await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    try {
+        const baseUrl = `http://127.0.0.1:${server.address().port}`;
+        const dir = await mkdtemp(path.join(os.tmpdir(), 'frames-lost-'));
+        const err = [];
+        const code = await main(['--config', path.join(ROOT, 'frames.config.json'), '--out', path.join(dir, 'out')], { APIFY_TOKEN, ANTHROPIC_API_KEY: MODEL_KEY }, {
+            out: () => {},
+            err: (line) => err.push(line),
+            loadVisionModel: async () => fakeVision(),
+            createApifyClient: (options) => createApifyClient({ ...options, baseUrl }),
+        });
+        return { code, starts, stderr: err.join('\n') };
+    } finally {
+        server.closeAllConnections();
+        server.close();
+    }
+}
+
+const MAYBE = /A run may have started all the same\. Look under Runs in Apify Console before you run this again, because a second run is paid again\./;
+const answerError = (res, status) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { type: 'stand-in', message: `answer ${status}` } }));
+};
+
+test('the answer to the start is lost after the run was created: one run only, and the message says to look in the Console', async () => {
+    const r = await runAgainstServer((n, req) => req.socket.destroy());
+    assert.equal(r.starts, 1);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, MAYBE);
+});
+
+test('a 408 on the start: not repeated, and a run may have started', async () => {
+    const r = await runAgainstServer((n, req, res) => answerError(res, 408));
+    assert.equal(r.starts, 1);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, MAYBE);
+});
+
+test('a 429 on the start is tried again 3 times, and nothing is said to have started', async () => {
+    const r = await runAgainstServer((n, req, res) => answerError(res, 429));
+    assert.equal(r.starts, 4);
+    assert.equal(r.code, 1);
+    assert.doesNotMatch(r.stderr, /may have started|was started/);
+});
+
+test('the wait or the reading fails after a good start: the message names the run, and nothing is started again', async () => {
+    const note = /The run SampleRun0000001 was started and may be charged\. Its frames are in that run's storage, one row with a link each in its dataset\. Run: https:\/\/console\.apify\.com\/view\/runs\/SampleRun0000001/;
+    for (const failure of [{ waitError: new Error('connection lost') }, { listError: new Error('dataset gone') }]) {
+        const r = await runMain({ apify: fakeApify(failure) });
+        assert.equal(r.code, 1);
+        assert.equal(r.apify.calls.call.length, 1);
+        assert.match(r.all, note);
+    }
 });
 
 test('a model error on one frame: the other frames are still described, the reason is in the files, exit 1', async () => {
